@@ -83,6 +83,11 @@ class FloatingEmojiController {
     }
 
     fun updateProgress(progress: Float, position: Offset) {
+        updateProgress(progress, position, emoji)
+    }
+
+    internal fun updateProgress(progress: Float, position: Offset, glyph: String) {
+        _emoji = glyph
         _progress = progress.limitToRange()
         _position = position
     }

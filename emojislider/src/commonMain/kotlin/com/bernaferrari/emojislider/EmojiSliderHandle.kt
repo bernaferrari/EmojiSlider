@@ -1,9 +1,12 @@
 package com.bernaferrari.emojislider
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -28,6 +31,7 @@ internal data class EmojiSliderConfig(
     val minEmojiSize: Dp = DefaultMinEmojiSize,
     val maxEmojiSize: Dp = DefaultMaxEmojiSize,
     val emoji: String = DEFAULT_EMOJI,
+    val emojiForValue: ((Float) -> String)? = null,
     val direction: FloatingEmojiDirection = FloatingEmojiDirection.UP,
     val onValueChange: (Float) -> Unit = {},
     val onStartTracking: () -> Unit = {},
@@ -61,18 +65,40 @@ internal fun shouldShowAverageTooltip(
     shouldDisplayTooltip: Boolean,
 ): Boolean = selectionCommitted && shouldDisplayAverage && shouldDisplayTooltip
 
+/** Share this state with the UI that displays or resets a one-shot vote. */
+@Stable
+class EmojiSliderSelectionState internal constructor(initialSelection: Boolean) {
+    constructor() : this(false)
+
+    var isSelected by mutableStateOf(initialSelection)
+        internal set
+
+    fun reset() {
+        isSelected = false
+    }
+}
+
+private val SelectionSaver = Saver<EmojiSliderSelectionState, Boolean>(
+    save = { it.isSelected },
+    restore = { EmojiSliderSelectionState(it) },
+)
+
+@Composable
+fun rememberEmojiSliderSelectionState(): EmojiSliderSelectionState = rememberSaveable(saver = SelectionSaver) { EmojiSliderSelectionState() }
+
 /** Mutable session for one [EmojiSlider]: progress, selection, and floating-emoji tracking. */
 @Stable
 internal class EmojiSliderHandle(
     initialProgress: Float,
     val floating: FloatingEmojiController,
     val tooltip: TooltipState,
+    private val selectionState: EmojiSliderSelectionState = EmojiSliderSelectionState(),
 ) {
     var config = EmojiSliderConfig()
 
     var progress by mutableFloatStateOf(initialProgress.limitToRange())
     var isDragging by mutableStateOf(false)
-    var isValueSelected by mutableStateOf(false)
+    val isValueSelected: Boolean get() = selectionState.isSelected
     var canvasSize by mutableStateOf(IntSize.Zero)
     var canvasCoordinates by mutableStateOf<LayoutCoordinates?>(null)
 
@@ -96,7 +122,7 @@ internal class EmojiSliderHandle(
 
     fun onAllowReselectionChanged() {
         if (config.allowReselection && isValueSelected) {
-            isValueSelected = false
+            selectionState.reset()
             tooltip.hide()
         }
     }
@@ -145,12 +171,14 @@ internal class EmojiSliderHandle(
             progress = externalValue
         }
 
-        if (shouldCommitSelection(commitSelection, config.allowReselection)) {
-            isValueSelected = true
-            if (shouldShowAverageTooltip(true, config.shouldDisplayAverage, config.shouldDisplayTooltip)) {
-                tooltip.show()
-            }
-        }
+        if (shouldCommitSelection(commitSelection, config.allowReselection)) submitVote()
+    }
+
+    fun submitVote(): Boolean {
+        if (!canInteract || config.allowReselection) return false
+        selectionState.isSelected = true
+        if (shouldShowAverageTooltip(true, config.shouldDisplayAverage, config.shouldDisplayTooltip)) tooltip.show()
+        return true
     }
 
     private fun cancelTapRelease() {
@@ -165,9 +193,10 @@ internal class EmojiSliderHandle(
 
     private fun publishHover(start: Boolean) {
         val hover = config.mapToOverlay(geometry().hoverEmojiCenter(progress))
+        val glyph = config.emojiForValue?.invoke(progress) ?: config.emoji
         if (start) {
             floating.startTracking(
-                emoji = config.emoji,
+                emoji = glyph,
                 position = hover,
                 direction = config.direction,
                 minSize = config.minEmojiSize,
@@ -175,7 +204,7 @@ internal class EmojiSliderHandle(
                 progress = progress,
             )
         } else {
-            floating.updateProgress(progress, hover)
+            floating.updateProgress(progress, hover, glyph)
         }
     }
 }

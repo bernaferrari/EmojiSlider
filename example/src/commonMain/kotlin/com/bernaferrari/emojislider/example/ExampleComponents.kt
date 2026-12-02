@@ -3,7 +3,6 @@
 package com.bernaferrari.emojislider.example
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -32,12 +31,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -53,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ripple
 import androidx.compose.material3.toPath
@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -96,6 +97,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -106,18 +108,19 @@ import androidx.graphics.shapes.Morph
 import com.bernaferrari.emojislider.EmojiSlider
 import com.bernaferrari.emojislider.EmojiSliderBehavior
 import com.bernaferrari.emojislider.EmojiSliderColors
+import com.bernaferrari.emojislider.EmojiSliderSelectionState
 import com.bernaferrari.emojislider.FloatingEmojiDirection
 import com.bernaferrari.emojislider.generated.resources.Res as EmojiSliderRes
 import com.bernaferrari.emojislider.generated.resources.noto_emoji_regular
 import emojislider.example.generated.resources.Res as ExampleRes
 import emojislider.example.generated.resources.github_mark
-import kotlin.math.PI
-import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.Font
 import org.jetbrains.compose.resources.painterResource
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 internal fun emojiFontFamily(): FontFamily = FontFamily(Font(EmojiSliderRes.font.noto_emoji_regular))
@@ -292,7 +295,7 @@ internal fun ControlSection(
     }
 }
 
-/** The hero: big value readout, the slider, and the primary action. */
+/** Live preview and vote controls. */
 @Composable
 internal fun StagePanel(
     value: Float,
@@ -311,37 +314,17 @@ internal fun StagePanel(
             modifier = Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Fixed height so the row doesn't jump when "Vote again" (with its 48dp touch target) appears.
-            Row(modifier = Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                 StatusChip(locked = locked)
                 Spacer(Modifier.weight(1f))
-                AnimatedVisibility(
-                    visible = locked,
-                    enter = fadeIn() + scaleIn(MaterialTheme.motionScheme.fastSpatialSpec()),
-                    exit = fadeOut() + scaleOut(),
-                ) {
-                    FilledTonalButton(
-                        onClick = onReset,
-                        shapes = ButtonDefaults.shapes(),
-                        modifier = Modifier.pointerHoverIcon(PointerIcon.Hand),
-                    ) { Text("Vote again") }
-                }
+                TextButton(onClick = onShuffle) { Text("Shuffle") }
             }
-            Spacer(Modifier.weight(1f))
-            ValueReadout(value = value, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Spacer(Modifier.weight(1f))
-            slider()
-            Spacer(Modifier.size(8.dp))
-            Button(
-                onClick = onShuffle,
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = ButtonDefaults.MediumContainerHeight)
-                    .pointerHoverIcon(PointerIcon.Hand),
-            ) {
-                Text("Shuffle", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { slider() }
+                ValueReadout(value, Modifier.width(with(LocalDensity.current) { 48.sp.toDp() }))
+            }
+            if (locked) {
+                FilledTonalButton(onClick = onReset, modifier = Modifier.align(Alignment.End)) { Text("Vote again") }
             }
         }
     }
@@ -372,22 +355,13 @@ private fun StatusChip(locked: Boolean) {
 
 @Composable
 private fun ValueReadout(value: Float, modifier: Modifier = Modifier) {
-    Row(modifier = modifier, verticalAlignment = Alignment.Top) {
-        Text(
-            "${(value * 100).roundToInt()}",
-            style = MaterialTheme.typography.displayLargeEmphasized.copy(fontFeatureSettings = "tnum"),
-            fontSize = 112.sp,
-            lineHeight = 112.sp,
-            letterSpacing = (-4).sp,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            "%",
-            style = MaterialTheme.typography.headlineMediumEmphasized,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(top = 18.dp, start = 4.dp),
-        )
-    }
+    Text(
+        "${(value * 100).roundToInt()}%",
+        modifier = modifier,
+        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+        textAlign = TextAlign.End,
+        maxLines = 1,
+    )
 }
 
 // ── Pickers ──
@@ -400,7 +374,20 @@ internal fun EmojiChoice(
     onClick: () -> Unit,
     size: Dp = 48.dp,
     description: String = emoji,
+    mood: Boolean = false,
 ) {
+    if (mood) {
+        ToggleButton(
+            checked = selected,
+            onCheckedChange = { onClick() },
+            modifier = Modifier.semantics { contentDescription = description },
+        ) {
+            EmojiText(emoji, 20.dp)
+            Spacer(Modifier.size(6.dp))
+            Text("Mood")
+        }
+        return
+    }
     val progress by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
@@ -826,14 +813,16 @@ internal fun PreviewSlider(
     averageValue: Float = 0.5f,
     allowReselection: Boolean = true,
     floatingDirection: FloatingEmojiDirection = FloatingEmojiDirection.UP,
-    onStopTracking: () -> Unit = {},
+    selectionState: EmojiSliderSelectionState,
+    emojiForValue: ((Float) -> String)?,
 ) {
     EmojiSlider(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier,
         emoji = emoji,
-        onStopTracking = onStopTracking,
+        selectionState = selectionState,
+        emojiForValue = emojiForValue,
         colors = EmojiSliderColors(
             start = start,
             end = end,

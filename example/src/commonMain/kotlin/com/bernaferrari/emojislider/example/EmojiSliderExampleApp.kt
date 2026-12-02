@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,12 +33,11 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bernaferrari.emojislider.EmojiSliderParticleSystem
 import com.bernaferrari.emojislider.FloatingEmojiDirection
+import com.bernaferrari.emojislider.rememberEmojiSliderSelectionState
 import com.materialkolor.PaletteStyle
 import com.materialkolor.material3.DynamicMaterialExpressiveTheme
 import kotlinx.coroutines.Job
@@ -85,9 +85,10 @@ internal fun moodFor(value: Float): String = moodScale.firstOrNull { value < it.
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EmojiSliderExampleApp() {
-    var preset by remember { mutableStateOf(presets.first()) }
+    var presetName by rememberSaveable { mutableStateOf(presets.first().name) }
+    val preset = presets.firstOrNull { it.name == presetName } ?: presets.first()
     // null follows the system; the toggle pins the opposite of whatever is showing.
-    var darkOverride by remember { mutableStateOf<Boolean?>(null) }
+    var darkOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val isDark = darkOverride ?: isSystemInDarkTheme()
     // The whole UI is a tonal scheme seeded by the slider gradient, so picking a colour re-themes everything.
     DynamicMaterialExpressiveTheme(
@@ -99,7 +100,7 @@ fun EmojiSliderExampleApp() {
     ) {
         PlaygroundScreen(
             preset = preset,
-            onPresetChange = { preset = it },
+            onPresetChange = { presetName = it.name },
             isDark = isDark,
             onToggleTheme = { darkOverride = !isDark },
         )
@@ -117,16 +118,14 @@ private fun PlaygroundScreen(
     val scope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
 
-    var value by remember { mutableFloatStateOf(0.62f) }
-    var emoji by remember { mutableStateOf(emojiChoices.first()) }
-    var direction by remember { mutableStateOf(FloatingEmojiDirection.UP) }
-    var oneShot by remember { mutableStateOf(false) }
-    var pollMode by remember { mutableStateOf(false) }
-    var average by remember { mutableFloatStateOf(0.5f) }
+    var value by rememberSaveable { mutableFloatStateOf(0.62f) }
+    var emoji by rememberSaveable { mutableStateOf(emojiChoices.first()) }
+    var direction by rememberSaveable { mutableStateOf(FloatingEmojiDirection.UP) }
+    var oneShot by rememberSaveable { mutableStateOf(false) }
+    var pollMode by rememberSaveable { mutableStateOf(false) }
+    var average by rememberSaveable { mutableFloatStateOf(0.5f) }
     var sweepJob by remember { mutableStateOf<Job?>(null) }
-    // One-shot lock tracking; bumping the key remounts the slider so it accepts a new vote.
-    var voted by remember { mutableStateOf(false) }
-    var resetKey by remember { mutableIntStateOf(0) }
+    val selection = rememberEmojiSliderSelectionState()
 
     fun sweepTo(target: Float) {
         sweepJob?.cancel()
@@ -137,11 +136,6 @@ private fun PlaygroundScreen(
         }
     }
 
-    fun resetVote() {
-        voted = false
-        resetKey += 1
-    }
-
     val thumbEmoji = if (emoji == MOOD) moodFor(value) else emoji
 
     val start by animateColorAsState(preset.start, tween(400), label = "start")
@@ -150,31 +144,33 @@ private fun PlaygroundScreen(
     val stage: @Composable (Modifier) -> Unit = { modifier ->
         StagePanel(
             value = value,
-            locked = oneShot && voted,
+            locked = oneShot && selection.isSelected,
             onShuffle = {
                 emoji = emojiChoices.filter { it != emoji }.random()
                 onPresetChange(presets.filter { it != preset }.random())
-                resetVote()
+                selection.reset()
                 sweepTo(Random.nextDouble(0.12, 0.92).toFloat())
             },
-            onReset = ::resetVote,
+            onReset = selection::reset,
             modifier = modifier,
         ) {
-            key(resetKey) {
-                PreviewSlider(
-                    value = value,
-                    onValueChange = { value = it },
-                    emoji = thumbEmoji,
-                    start = start,
-                    end = end,
-                    showAverage = pollMode,
-                    averageValue = average,
-                    allowReselection = !oneShot,
-                    floatingDirection = direction,
-                    onStopTracking = { if (oneShot) voted = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            PreviewSlider(
+                value = value,
+                onValueChange = {
+                    sweepJob?.cancel()
+                    value = it
+                },
+                emoji = thumbEmoji,
+                start = start,
+                end = end,
+                showAverage = pollMode,
+                averageValue = average,
+                allowReselection = !oneShot,
+                floatingDirection = direction,
+                selectionState = selection,
+                emojiForValue = if (emoji == MOOD) ::moodFor else null,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 
@@ -203,7 +199,7 @@ private fun PlaygroundScreen(
                         onCheckedChange = {
                             oneShot = it
                             if (!it) {
-                                voted = false
+                                selection.reset()
                                 pollMode = false
                             }
                         },
@@ -258,7 +254,7 @@ private fun PlaygroundScreen(
         AmbientBackground(start = start, end = end, value = value, modifier = Modifier.fillMaxSize())
 
         EmojiSliderParticleSystem(modifier = Modifier.fillMaxSize()) {
-            BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                 val wide = maxWidth >= 900.dp
                 Column(
                     modifier = Modifier
@@ -273,9 +269,11 @@ private fun PlaygroundScreen(
                         onToggleTheme = onToggleTheme,
                         onGitHub = { uriHandler.openUri(REPOSITORY_URL) },
                     )
-                    Spacer(Modifier.height(if (wide) 56.dp else 28.dp))
-                    Intro(wide = wide)
-                    Spacer(Modifier.height(if (wide) 40.dp else 24.dp))
+                    if (wide) {
+                        Spacer(Modifier.height(28.dp))
+                        Intro()
+                    }
+                    Spacer(Modifier.height(if (wide) 24.dp else 16.dp))
 
                     if (wide) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -283,7 +281,7 @@ private fun PlaygroundScreen(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(16.dp),
                             ) {
-                                stage(Modifier.fillMaxWidth().heightIn(min = 420.dp))
+                                stage(Modifier.fillMaxWidth())
                                 code(Modifier.fillMaxWidth())
                             }
                             controls(Modifier.width(380.dp))
@@ -318,12 +316,12 @@ private fun TopBar(emoji: String, isDark: Boolean, onToggleTheme: () -> Unit, on
 }
 
 @Composable
-private fun Intro(wide: Boolean) {
+private fun Intro() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "A slider with a pulse.",
-            style = if (wide) MaterialTheme.typography.displayMediumEmphasized else MaterialTheme.typography.headlineLargeEmphasized,
-            letterSpacing = if (wide) (-1).sp else (-0.5).sp,
+            style = MaterialTheme.typography.headlineLargeEmphasized,
+            letterSpacing = (-0.5).sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -341,7 +339,7 @@ private fun Intro(wide: Boolean) {
 @Composable
 private fun EmojiGrid(selected: String, moodEmoji: String, onSelect: (String) -> Unit) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val columns = emojiChoices.size
+        val columns = emojiChoices.size - 1
         val gap = 6.dp
         // 1dp under the exact fit so rounding never wraps the last tile.
         val cell = ((maxWidth - gap * (columns - 1)) / columns - 1.dp).coerceAtMost(52.dp)
@@ -357,6 +355,7 @@ private fun EmojiGrid(selected: String, moodEmoji: String, onSelect: (String) ->
                     selected = selected == item,
                     onClick = { onSelect(item) },
                     size = cell,
+                    mood = item == MOOD,
                 )
             }
         }
@@ -395,10 +394,10 @@ private fun usageSnippet(
     appendLine("    value = value,")
     appendLine("    onValueChange = { value = it },")
     if (emoji == MOOD) {
-        appendLine("    emoji = when {")
-        moodScale.dropLast(1).forEach { (limit, face) -> appendLine("        value < ${limit}f -> \"$face\"") }
+        appendLine("    emojiForValue = { progress -> when {")
+        moodScale.dropLast(1).forEach { (limit, face) -> appendLine("        progress < ${limit}f -> \"$face\"") }
         appendLine("        else -> \"${moodScale.last().second}\"")
-        appendLine("    },")
+        appendLine("    } },")
     } else {
         appendLine("    emoji = \"$emoji\",")
     }

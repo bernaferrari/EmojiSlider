@@ -27,9 +27,26 @@
             margin: 0;
             overflow: hidden;
         }
+        #loading {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            display: grid;
+            place-content: center;
+            text-align: center;
+            font: 1rem/1.5 system-ui, sans-serif;
+            color-scheme: light dark;
+            background: Canvas;
+            color: CanvasText;
+        }
+        #loading h1, #loading p { margin: .25rem; }
     </style>
 </head>
 <body>
+<main id="loading">
+    <h1>EmojiSlider</h1>
+    <p role="status">Loading the playground…</p>
+</main>
 <div id="ComposeTarget"></div>
 <script src="emojislider-example.js"></script>
 </body>

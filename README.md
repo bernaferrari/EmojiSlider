@@ -96,6 +96,8 @@ Without the wrap, the slider uses a local overlay. That is fine when it has enou
 | --- | --- |
 | `value` / `onValueChange` | Controlled progress in `0f..1f`. |
 | `emoji` | Thumb and particle glyph. Default `😍`. |
+| `emojiForValue` | Optional function that picks the thumb and released emoji from the current progress. |
+| `selectionState` | Share `rememberEmojiSliderSelectionState()` with the surrounding UI to read `isSelected` or call `reset()` for a new vote. |
 | `colors` | `EmojiSliderColors` — start, end, track, active brush. |
 | `behavior` | `EmojiSliderBehavior` — seekable, reselection, direction, average / result / tooltip. |
 | `sizes` | `EmojiSliderSizes` — track, thumb, height, inset, particle min / max. |
@@ -103,3 +105,5 @@ Without the wrap, the slider uses a local overlay. That is fine when it has enou
 | `resultBitmap` | Optional image after a one-shot selection. |
 
 `sizes.trackInset` defaults to half the thumb so the emoji stays on-canvas. Pass `0.dp` for an edge-to-edge track.
+
+With keyboard focus on the slider, use the arrow keys to adjust by one percentage point or Home and End to reach either endpoint. Enter or Space submits a one-shot vote. Screen readers expose separate adjust and submit actions.

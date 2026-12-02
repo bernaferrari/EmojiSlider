@@ -22,6 +22,43 @@ class EmojiSliderHandleTest {
     }
 
     @Test
+    fun oneShotVoteSurvivesRemountAndCanBeReset() {
+        val selection = EmojiSliderSelectionState()
+        fun mount() = EmojiSliderHandle(0.28f, FloatingEmojiController(), TooltipState(), selection)
+
+        val first = mount()
+        assertTrue(first.applySemanticsProgress(0.28f))
+        assertTrue(first.submitVote())
+        assertTrue(first.tooltip.isVisible)
+        val resized = mount()
+        assertFalse(resized.applySemanticsProgress(0.87f))
+        assertFalse(resized.submitVote())
+        selection.reset()
+        assertTrue(resized.applySemanticsProgress(0.87f))
+    }
+
+    @Test
+    fun cancelledDragLeavesVoteOpen() {
+        val session = handle()
+        session.beginAt(100f)
+        session.end(commitSelection = false)
+        assertFalse(session.isValueSelected)
+        assertFalse(session.tooltip.isVisible)
+        assertTrue(session.canInteract)
+    }
+
+    @Test
+    fun reactionUsesTheFinalMoodEvenBeforeRecomposition() {
+        val session = handle()
+        session.config = session.config.copy(emojiForValue = { if (it < 0.5f) "😢" else "😍" })
+        session.beginAt(20f)
+        assertEquals("😢", session.floating.emoji)
+        session.dragTo(190f)
+        session.end(commitSelection = true)
+        assertEquals("😍", session.floating.emoji)
+    }
+
+    @Test
     fun beginAt_startsTrackingAndNotifies() {
         val session = handle()
         var value = 0.25f
