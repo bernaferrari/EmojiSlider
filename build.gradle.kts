@@ -6,7 +6,6 @@ plugins {
     alias(libs.plugins.android.library) apply false
     alias(libs.plugins.compose.hot.reload) apply false
     alias(libs.plugins.compose.multiplatform) apply false
-    alias(libs.plugins.kotlin.android) apply false
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.parcelize) apply false
     alias(libs.plugins.hilt) apply false
@@ -17,6 +16,9 @@ plugins {
 }
 
 subprojects {
+    configurations.configureEach {
+        resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.5.0")
+    }
     apply(plugin = "com.diffplug.spotless")
     configure<com.diffplug.gradle.spotless.SpotlessExtension> {
         kotlin {
@@ -36,4 +38,11 @@ subprojects {
             ktlint()
         }
     }
+}
+
+versionCatalogUpdate {
+    keep {
+        keepUnusedVersions.set(true)
+    }
+    versionSelector(nl.littlerobots.vcu.plugin.resolver.VersionSelectors.STABLE)
 }
